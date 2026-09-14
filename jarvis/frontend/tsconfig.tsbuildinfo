@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/components/ArcReactor.tsx","./src/components/CommandConsole.tsx","./src/components/DockerDeck.tsx","./src/components/HudFrame.tsx","./src/components/LoginGate.tsx","./src/components/RoomGrid.tsx","./src/components/StatusBar.tsx","./src/lib/api.ts","./src/lib/useGatewayWs.ts","./src/lib/useVoice.ts"],"version":"5.9.3"}
