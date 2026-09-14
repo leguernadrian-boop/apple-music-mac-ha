@@ -1,0 +1,33 @@
+version: "3.9"
+
+# Stack J.A.R.V.I.S. — à déployer sur le NAS Synology DS225+ via Container Manager
+# (Projet > Créer > coller ce fichier) ou en SSH avec `docker compose up -d --build`.
+#
+# Réseau : le frontend (nginx) sert le HUD et proxifie /api + /ws vers la passerelle,
+# donc une seule adresse/port doit être exposée au reverse proxy Synology.
+
+services:
+  gateway:
+    build: ./gateway
+    container_name: jarvis-gateway
+    restart: unless-stopped
+    env_file: .env
+    expose:
+      - "4400"
+    networks:
+      - jarvis-net
+
+  frontend:
+    build: ./frontend
+    container_name: jarvis-hud
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    ports:
+      - "8484:80" # -> pointer le reverse proxy Synology (jarvis.maison-le-guern.com) ici
+    networks:
+      - jarvis-net
+
+networks:
+  jarvis-net:
+    driver: bridge

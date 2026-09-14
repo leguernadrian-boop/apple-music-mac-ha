@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-jarvis-bg text-jarvis-cyan font-mono;
+  background-image:
+    radial-gradient(ellipse at 50% -10%, rgba(63, 240, 255, 0.08), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(63, 240, 255, 0.035) 0px, rgba(63, 240, 255, 0.035) 1px, transparent 1px, transparent 3px);
+}
+
+.hud-panel {
+  @apply relative border border-jarvis-cyan/30 bg-jarvis-panel/70 backdrop-blur-sm;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+.hud-panel::before {
+  content: "";
+  @apply pointer-events-none absolute inset-0 opacity-40;
+  background: linear-gradient(180deg, rgba(63, 240, 255, 0.08), transparent 40%);
+}
+
+.hud-corner {
+  @apply pointer-events-none absolute w-4 h-4 border-jarvis-cyan;
+}
+
+.hud-title {
+  @apply font-display uppercase tracking-[0.3em] text-xs text-jarvis-cyan/80;
+}
+
+.scanline-overlay {
+  @apply pointer-events-none fixed inset-0 z-50 opacity-[0.04];
+  background: repeating-linear-gradient(0deg, #fff 0px, transparent 1px, transparent 2px);
+}
+
+.glow-text {
+  text-shadow: 0 0 6px rgba(63, 240, 255, 0.8), 0 0 16px rgba(63, 240, 255, 0.4);
+}
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { @apply bg-jarvis-cyan/40 rounded-full; }
+::-webkit-scrollbar-track { background: transparent; }

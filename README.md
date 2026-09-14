@@ -12,6 +12,14 @@ Apple Music for Mac (Modern) est une intégration fluide et élégante pour cont
 
 ---
 
+## 🧠 Interface J.A.R.V.I.S.
+
+Ce dépôt héberge aussi [`jarvis/`](jarvis/README.md) : une interface HUD complète façon Iron Man
+pour piloter Home Assistant, les conteneurs Docker du NAS Synology et l'IA locale (Ollama) en
+langage naturel (texte + voix). Voir [`jarvis/README.md`](jarvis/README.md) pour le déploiement.
+
+---
+
 ## 🧐 Qu'est-ce que c'est ?
 Cette intégration fait le pont entre votre Mac et Home Assistant. Elle vous permet de piloter la lecture et d'afficher des informations riches comme les pochettes d'album en haute définition.
 
