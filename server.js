@@ -20,11 +20,20 @@
 //
 // Endpoints consumed by the HA integration
 // (custom_components/apple_music_mac/):
-//   GET  /_ping        → { status: "ok" }  — used by config flow
-//   GET  /now_playing  → { player_state, name, artist, album, volume,
-//                          speakers }
+//   GET  /_ping         → { status: "ok" }  — used by config flow
+//   GET  /now_playing   → { player_state, name, artist, album, volume,
+//                           duration, position, shuffle, repeat, muted,
+//                           loved, speakers, airplay_devices }
+//   GET  /playlists     → { playlists: ["Name", ...] }
 //   PUT  /play | /pause | /next | /previous  (no body)
-//   PUT  /volume       body: { "level": <number 0–100> }
+//   PUT  /volume        body: { "level": <number 0–100> }
+//   PUT  /seek          body: { "position": <seconds> }
+//   PUT  /shuffle       body: { "enabled": <bool> }
+//   PUT  /repeat        body: { "mode": "off" | "one" | "all" }
+//   PUT  /mute          body: { "muted": <bool> }
+//   PUT  /favorite      body: { "loved": <bool, default true> }
+//   PUT  /airplay       body: { "name": "<AirPlay device name>" }
+//   PUT  /play_playlist body: { "name": "<playlist name>" }
 
 const express = require('express');
 const { execFile } = require('child_process');
@@ -62,44 +71,115 @@ function runAppleScript(script) {
   });
 }
 
-// Returns tab-separated fields so that quotes/backslashes in track metadata
-// cannot corrupt the payload (avoids hand-building JSON inside AppleScript).
+// Escape a value for safe inclusion inside a double-quoted AppleScript
+// string. Callers additionally validate names against the real device /
+// playlist list before using them.
+function appleScriptString(value) {
+  return '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+}
+
+function badRequest(res, message) {
+  return res.status(400).json({ error: message });
+}
+
+async function runCommand(res, script, extra = {}) {
+  try {
+    await runAppleScript(script);
+    return res.json({ status: 'ok', ...extra });
+  } catch (err) {
+    return res.status(502).json({ error: 'music_app_unreachable' });
+  }
+}
+
+// Tab-separated fields, fixed-order scalars first and free-text metadata
+// last, so quotes/tabs in metadata cannot shift the other fields.
 const NOW_PLAYING_SCRIPT = `
 tell application "Music"
     if it is running then
         set tState to player state as text
         set tVol to sound volume
+        set tDuration to 0
+        set tPosition to 0
+        set tShuffle to false
+        set tRepeat to "off"
+        set tMuted to false
+        set tLoved to false
         set tName to ""
         set tArtist to ""
         set tAlbum to ""
         try
+            set tPosition to player position
+        end try
+        try
+            set tShuffle to shuffle enabled
+        end try
+        try
+            set tRepeat to song repeat as text
+        end try
+        try
+            set tMuted to mute
+        end try
+        try
             set tName to name of current track
             set tArtist to artist of current track
             set tAlbum to album of current track
+            set tDuration to duration of current track
         end try
-        return tState & tab & tVol & tab & tName & tab & tArtist & tab & tAlbum
+        try
+            set tLoved to loved of current track
+        end try
+        return tState & tab & tVol & tab & tDuration & tab & tPosition & tab & tShuffle & tab & tRepeat & tab & tMuted & tab & tLoved & tab & tName & tab & tArtist & tab & tAlbum
     else
         return "stopped"
     end if
 end tell
 `;
 
-// Returns one active AirPlay output device name per line. Guarded by
-// "if it is running" so polling never launches Music.app.
-const SPEAKERS_SCRIPT = `
+// One line per AirPlay device: "<name><tab>1" when active, "<name><tab>0"
+// otherwise. Guarded by "if it is running" so polling never launches Music.
+const AIRPLAY_SCRIPT = `
 tell application "Music"
     if it is running then
-        set d to {}
+        set out to {}
         repeat with dev in (get AirPlay devices)
-            if current of dev is true then set end of d to name of dev
+            set flag to "0"
+            try
+                if current of dev is true then set flag to "1"
+            end try
+            set end of out to (name of dev) & tab & flag
         end repeat
         set AppleScript's text item delimiters to linefeed
-        return d as text
+        return out as text
     else
         return ""
     end if
 end tell
 `;
+
+const PLAYLISTS_SCRIPT = `
+tell application "Music"
+    set out to {}
+    repeat with pl in (get user playlists)
+        set end of out to name of pl
+    end repeat
+    set AppleScript's text item delimiters to linefeed
+    return out as text
+end tell
+`;
+
+async function listAirPlayDevices() {
+  const out = await runAppleScript(AIRPLAY_SCRIPT);
+  return out.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+    const idx = line.lastIndexOf('\t');
+    if (idx === -1) return { name: line, active: false };
+    return { name: line.slice(0, idx), active: line.slice(idx + 1) === '1' };
+  });
+}
+
+async function listPlaylists() {
+  const out = await runAppleScript(PLAYLISTS_SCRIPT);
+  return out.split('\n').map(s => s.trim()).filter(Boolean);
+}
 
 // Called by config_flow.py during HA setup to verify the server is reachable
 // (and that the token, when configured, is accepted).
@@ -116,30 +196,31 @@ app.get('/now_playing', async (req, res) => {
     });
   }
 
+  const empty = {
+    name: null, artist: null, album: null, volume: 0,
+    duration: null, position: null, shuffle: false, repeat: 'off',
+    muted: false, loved: false, speakers: [], airplay_devices: [],
+  };
   const parts = trackOut.replace(/\r?\n$/, '').split('\t');
-  if (parts.length < 5) {
-    return res.json({
-      player_state: parts[0] || 'stopped',
-      name: null,
-      artist: null,
-      album: null,
-      volume: 0,
-      speakers: [],
-    });
+  if (parts.length < 11) {
+    return res.json({ player_state: parts[0] || 'stopped', ...empty });
   }
 
-  // The first four fields are fixed; anything beyond belongs to the album,
-  // so a tab inside metadata cannot shift the other fields.
-  const [state, vol, name, artist] = parts;
-  const album = parts.slice(4).join('\t');
+  const [state, vol, duration, position, shuffle, repeat, muted, loved,
+    name, artist] = parts;
+  const album = parts.slice(10).join('\t');
 
-  let speakers = [];
+  let airplayDevices = [];
   try {
-    const spkOut = await runAppleScript(SPEAKERS_SCRIPT);
-    speakers = spkOut.split('\n').map(s => s.trim()).filter(Boolean);
+    airplayDevices = await listAirPlayDevices();
   } catch (err) {
-    speakers = [];
+    airplayDevices = [];
   }
+
+  const num = (v) => {
+    const n = parseFloat(String(v).replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+  };
 
   res.json({
     player_state: state,
@@ -147,18 +228,27 @@ app.get('/now_playing', async (req, res) => {
     artist: artist || null,
     album: album || null,
     volume: parseInt(vol, 10) || 0,
-    speakers,
+    duration: num(duration),
+    position: num(position),
+    shuffle: shuffle === 'true',
+    repeat: ['off', 'one', 'all'].includes(repeat) ? repeat : 'off',
+    muted: muted === 'true',
+    loved: loved === 'true',
+    speakers: airplayDevices.filter(d => d.active).map(d => d.name),
+    airplay_devices: airplayDevices,
   });
 });
 
-const music = (cmd) => async (req, res) => {
+app.get('/playlists', async (req, res) => {
   try {
-    await runAppleScript(`tell application "Music" to ${cmd}`);
-    res.json({ status: 'ok' });
+    res.json({ playlists: await listPlaylists() });
   } catch (err) {
     res.status(502).json({ error: 'music_app_unreachable' });
   }
-};
+});
+
+const music = (cmd) => async (req, res) =>
+  runCommand(res, `tell application "Music" to ${cmd}`);
 
 app.put('/play', music('play'));
 app.put('/pause', music('pause'));
@@ -168,16 +258,104 @@ app.put('/previous', music('previous track'));
 app.put('/volume', async (req, res) => {
   const level = req.body ? req.body.level : undefined;
   if (typeof level !== 'number' || !Number.isFinite(level)) {
-    return res.status(400).json({ error: 'level must be a number 0-100' });
+    return badRequest(res, 'level must be a number 0-100');
   }
   const lvl = Math.round(Math.max(0, Math.min(100, level)));
-  try {
-    await runAppleScript(
-      `tell application "Music" to set sound volume to ${lvl}`);
-    res.json({ status: 'ok', volume: lvl });
-  } catch (err) {
-    res.status(502).json({ error: 'music_app_unreachable' });
+  return runCommand(res,
+    `tell application "Music" to set sound volume to ${lvl}`,
+    { volume: lvl });
+});
+
+app.put('/seek', async (req, res) => {
+  const position = req.body ? req.body.position : undefined;
+  if (typeof position !== 'number' || !Number.isFinite(position) ||
+      position < 0) {
+    return badRequest(res, 'position must be a number of seconds >= 0');
   }
+  const pos = Math.round(position * 10) / 10;
+  return runCommand(res,
+    `tell application "Music" to set player position to ${pos}`,
+    { position: pos });
+});
+
+app.put('/shuffle', async (req, res) => {
+  const enabled = req.body ? req.body.enabled : undefined;
+  if (typeof enabled !== 'boolean') {
+    return badRequest(res, 'enabled must be a boolean');
+  }
+  return runCommand(res,
+    `tell application "Music" to set shuffle enabled to ${enabled}`,
+    { shuffle: enabled });
+});
+
+app.put('/repeat', async (req, res) => {
+  const mode = req.body ? req.body.mode : undefined;
+  if (!['off', 'one', 'all'].includes(mode)) {
+    return badRequest(res, 'mode must be "off", "one" or "all"');
+  }
+  return runCommand(res,
+    `tell application "Music" to set song repeat to ${mode}`,
+    { repeat: mode });
+});
+
+app.put('/mute', async (req, res) => {
+  const muted = req.body ? req.body.muted : undefined;
+  if (typeof muted !== 'boolean') {
+    return badRequest(res, 'muted must be a boolean');
+  }
+  return runCommand(res,
+    `tell application "Music" to set mute to ${muted}`,
+    { muted });
+});
+
+app.put('/favorite', async (req, res) => {
+  const loved = req.body && req.body.loved !== undefined
+    ? req.body.loved : true;
+  if (typeof loved !== 'boolean') {
+    return badRequest(res, 'loved must be a boolean');
+  }
+  return runCommand(res,
+    `tell application "Music" to set loved of current track to ${loved}`,
+    { loved });
+});
+
+app.put('/airplay', async (req, res) => {
+  const name = req.body ? req.body.name : undefined;
+  if (typeof name !== 'string' || !name) {
+    return badRequest(res, 'name must be a non-empty string');
+  }
+  let devices;
+  try {
+    devices = await listAirPlayDevices();
+  } catch (err) {
+    return res.status(502).json({ error: 'music_app_unreachable' });
+  }
+  if (!devices.some(d => d.name === name)) {
+    return res.status(404).json({ error: 'airplay_device_not_found' });
+  }
+  return runCommand(res,
+    'tell application "Music" to set current AirPlay devices to ' +
+    `{first AirPlay device whose name is ${appleScriptString(name)}}`,
+    { airplay: name });
+});
+
+app.put('/play_playlist', async (req, res) => {
+  const name = req.body ? req.body.name : undefined;
+  if (typeof name !== 'string' || !name) {
+    return badRequest(res, 'name must be a non-empty string');
+  }
+  let playlists;
+  try {
+    playlists = await listPlaylists();
+  } catch (err) {
+    return res.status(502).json({ error: 'music_app_unreachable' });
+  }
+  if (!playlists.includes(name)) {
+    return res.status(404).json({ error: 'playlist_not_found' });
+  }
+  return runCommand(res,
+    `tell application "Music" to play user playlist ${appleScriptString(name)}`,
+    { playlist: name });
 });
 
 app.use((req, res) => res.status(404).json({ error: 'not_found' }));
@@ -188,4 +366,4 @@ if (require.main === module) {
       (TOKEN ? ' (token required)' : '')));
 }
 
-module.exports = { app, tokenMatches };
+module.exports = { app, tokenMatches, appleScriptString };
