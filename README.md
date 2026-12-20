@@ -147,4 +147,4 @@ token with launchd, add an `EnvironmentVariables` dict with
 ## 🤝 Credits
 
 Developed by [@leguernadrian-boop](https://github.com/leguernadrian-boop), with contributions from [@matt-drazba](https://github.com/matt-drazba).  
-Inspired by the need for a modern macOS integration for Home Assistant.
+Inspired by [opal](https://github.com/neonxsl/opal) by [@neonxsl](https://github.com/neonxsl) (MIT), which bridged Apple Music to Home Assistant's former iTunes integration, and by the need for a modern macOS integration for Home Assistant.
