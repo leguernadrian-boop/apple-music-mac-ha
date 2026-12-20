@@ -5,7 +5,7 @@
 # 🍎 Apple Music for Mac (Modern)
 
 ![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)
-![version](https://img.shields.io/badge/version-2026.12.0-blue.svg)
+![version](https://img.shields.io/badge/version-2026.12.1-blue.svg)
 ![maintained](https://img.shields.io/badge/Maintained%3F-yes-green.svg)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 
@@ -15,11 +15,13 @@ A Home Assistant integration that bridges your Mac's Music app to your dashboard
 
 ## ✨ Features
 
-- 🛠 **Full control** — Play, Pause, Next, Previous
+- 🛠 **Full control** — Play, Pause, Next, Previous, seek, shuffle, repeat, mute
 - 🔊 **Volume** — Precise control of Music.app volume
 - 🖼 **HD artwork** — Album art fetched automatically via iTunes API
-- 🎶 **Live info** — Track, Artist, Album updated in real time
-- 📡 **AirPlay speakers** — Shows which AirPlay outputs are currently active
+- 🎶 **Live info** — Track, Artist, Album, duration and position in real time
+- 📡 **AirPlay speakers** — See active outputs and switch output from Home Assistant
+- 📚 **Playlists** — Browse and play your Music.app playlists from Home Assistant
+- ❤️ **Favorite** — Loved state of the current track is exposed as an attribute
 - 🚀 **Local only** — Direct communication via a lightweight local server, no cloud
 
 ---
@@ -101,12 +103,20 @@ token with launchd, add an `EnvironmentVariables` dict with
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/_ping` | Health check — called by HA during setup to verify connection |
-| GET | `/now_playing` | Current playback state, track info, volume, active AirPlay speakers |
+| GET | `/now_playing` | Playback state, track info, volume, duration/position, shuffle/repeat/mute/loved, AirPlay devices |
+| GET | `/playlists` | Names of your Music.app user playlists |
 | PUT | `/play` | Start playback |
 | PUT | `/pause` | Pause playback |
 | PUT | `/next` | Next track |
 | PUT | `/previous` | Previous track |
 | PUT | `/volume` | Set volume — body: `{ "level": 0–100 }` |
+| PUT | `/seek` | Seek — body: `{ "position": <seconds> }` |
+| PUT | `/shuffle` | Shuffle — body: `{ "enabled": true/false }` |
+| PUT | `/repeat` | Repeat — body: `{ "mode": "off"/"one"/"all" }` |
+| PUT | `/mute` | Mute — body: `{ "muted": true/false }` |
+| PUT | `/favorite` | Love/unlove current track — body: `{ "loved": true/false }` |
+| PUT | `/airplay` | Switch AirPlay output — body: `{ "name": "Kitchen" }` |
+| PUT | `/play_playlist` | Play a playlist — body: `{ "name": "My Playlist" }` |
 
 **`/now_playing` response:**
 ```json
@@ -116,7 +126,17 @@ token with launchd, add an `EnvironmentVariables` dict with
   "artist": "Artist Name",
   "album": "Album Name",
   "volume": 75,
-  "speakers": ["Kitchen", "Living Room"]
+  "duration": 213.5,
+  "position": 42.1,
+  "shuffle": false,
+  "repeat": "off",
+  "muted": false,
+  "loved": true,
+  "speakers": ["Kitchen"],
+  "airplay_devices": [
+    { "name": "Kitchen", "active": true },
+    { "name": "Living Room", "active": false }
+  ]
 }
 ```
 
