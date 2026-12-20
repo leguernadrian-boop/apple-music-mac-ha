@@ -7,17 +7,22 @@ import urllib.parse
 
 import requests
 from homeassistant.components.media_player import (
+    BrowseMedia,
+    MediaClass,
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
+    MediaType,
 )
 from homeassistant.const import STATE_OFF, STATE_PAUSED, STATE_PLAYING
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_TOKEN, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
 TIMEOUT = 5
+REPEAT_MODES = ("off", "one", "all")
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
@@ -43,6 +48,13 @@ class AppleMusicModern(MediaPlayerEntity):
         | MediaPlayerEntityFeature.NEXT_TRACK
         | MediaPlayerEntityFeature.PREVIOUS_TRACK
         | MediaPlayerEntityFeature.VOLUME_SET
+        | MediaPlayerEntityFeature.VOLUME_MUTE
+        | MediaPlayerEntityFeature.SEEK
+        | MediaPlayerEntityFeature.SHUFFLE_SET
+        | MediaPlayerEntityFeature.REPEAT_SET
+        | MediaPlayerEntityFeature.SELECT_SOURCE
+        | MediaPlayerEntityFeature.PLAY_MEDIA
+        | MediaPlayerEntityFeature.BROWSE_MEDIA
     )
 
     def __init__(self, host, port, token=""):
@@ -61,9 +73,17 @@ class AppleMusicModern(MediaPlayerEntity):
         self._artist = None
         self._album = None
         self._speakers: list[str] = []
+        self._airplay_devices: list[dict] = []
         self._image_url = None
         self._artwork_key = None
         self._volume = 0.0
+        self._muted = False
+        self._duration = None
+        self._position = None
+        self._position_updated_at = None
+        self._shuffle = False
+        self._repeat = "off"
+        self._loved = False
 
     @property
     def available(self):
@@ -72,6 +92,10 @@ class AppleMusicModern(MediaPlayerEntity):
     @property
     def state(self):
         return self._state
+
+    @property
+    def media_content_type(self):
+        return MediaType.MUSIC
 
     @property
     def media_title(self):
@@ -90,17 +114,49 @@ class AppleMusicModern(MediaPlayerEntity):
         return self._image_url
 
     @property
+    def media_duration(self):
+        return self._duration
+
+    @property
+    def media_position(self):
+        return self._position
+
+    @property
+    def media_position_updated_at(self):
+        return self._position_updated_at
+
+    @property
     def volume_level(self):
         return self._volume
 
     @property
+    def is_volume_muted(self):
+        return self._muted
+
+    @property
+    def shuffle(self):
+        return self._shuffle
+
+    @property
+    def repeat(self):
+        return self._repeat
+
+    @property
     def source(self):
-        """Currently active AirPlay outputs, when the server reports them."""
-        return ", ".join(self._speakers) if self._speakers else None
+        """First currently active AirPlay output, when reported."""
+        return self._speakers[0] if self._speakers else None
+
+    @property
+    def source_list(self):
+        """All AirPlay outputs the Mac can see."""
+        return [d.get("name") for d in self._airplay_devices if d.get("name")]
 
     @property
     def extra_state_attributes(self):
-        return {"airplay_speakers": self._speakers}
+        return {
+            "airplay_speakers": self._speakers,
+            "loved": self._loved,
+        }
 
     def update(self):
         try:
@@ -130,6 +186,19 @@ class AppleMusicModern(MediaPlayerEntity):
         self._artist = new_artist
         self._album = new_album
         self._speakers = data.get("speakers") or []
+        self._airplay_devices = data.get("airplay_devices") or [
+            {"name": name, "active": True} for name in self._speakers
+        ]
+        self._muted = bool(data.get("muted"))
+        self._shuffle = bool(data.get("shuffle"))
+        repeat = data.get("repeat")
+        self._repeat = repeat if repeat in REPEAT_MODES else "off"
+        self._loved = bool(data.get("loved"))
+        self._duration = data.get("duration")
+        self._position = data.get("position")
+        self._position_updated_at = (
+            dt_util.utcnow() if self._position is not None else None
+        )
         try:
             self._volume = max(0.0, min(1.0, float(data.get("volume", 0)) / 100))
         except (TypeError, ValueError):
@@ -176,6 +245,17 @@ class AppleMusicModern(MediaPlayerEntity):
         except requests.RequestException as err:
             _LOGGER.warning("Apple Music command %s failed: %s", path, err)
 
+    def _fetch_playlists(self):
+        try:
+            response = requests.get(
+                f"{self._url}/playlists", headers=self._headers, timeout=TIMEOUT
+            )
+            response.raise_for_status()
+            return response.json().get("playlists") or []
+        except (requests.RequestException, ValueError) as err:
+            _LOGGER.warning("Apple Music playlists lookup failed: %s", err)
+            return []
+
     def media_play(self):
         self._command("/play")
 
@@ -192,3 +272,60 @@ class AppleMusicModern(MediaPlayerEntity):
         volume = max(0.0, min(1.0, volume))
         self._command("/volume", {"level": round(volume * 100)})
         self._volume = volume
+
+    def mute_volume(self, mute):
+        self._command("/mute", {"muted": bool(mute)})
+        self._muted = bool(mute)
+
+    def media_seek(self, position):
+        position = max(0.0, float(position))
+        self._command("/seek", {"position": position})
+        self._position = position
+        self._position_updated_at = dt_util.utcnow()
+
+    def set_shuffle(self, shuffle):
+        self._command("/shuffle", {"enabled": bool(shuffle)})
+        self._shuffle = bool(shuffle)
+
+    def set_repeat(self, repeat):
+        mode = str(getattr(repeat, "value", repeat))
+        if mode not in REPEAT_MODES:
+            _LOGGER.warning("Unsupported repeat mode: %s", repeat)
+            return
+        self._command("/repeat", {"mode": mode})
+        self._repeat = mode
+
+    def select_source(self, source):
+        self._command("/airplay", {"name": source})
+
+    def play_media(self, media_type, media_id, **kwargs):
+        """Play a playlist by name (as listed by browse_media)."""
+        name = str(media_id)
+        if name.startswith("playlist:"):
+            name = name[len("playlist:"):]
+        self._command("/play_playlist", {"name": name})
+
+    async def async_browse_media(self, media_content_type=None, media_content_id=None):
+        """List the user's Music.app playlists."""
+        playlists = await self.hass.async_add_executor_job(self._fetch_playlists)
+        children = [
+            BrowseMedia(
+                media_class=MediaClass.PLAYLIST,
+                media_content_id=f"playlist:{name}",
+                media_content_type=MediaType.PLAYLIST,
+                title=name,
+                can_play=True,
+                can_expand=False,
+            )
+            for name in playlists
+        ]
+        return BrowseMedia(
+            media_class=MediaClass.DIRECTORY,
+            media_content_id="playlists",
+            media_content_type=MediaType.PLAYLIST,
+            title="Playlists",
+            can_play=False,
+            can_expand=True,
+            children=children,
+            children_media_class=MediaClass.PLAYLIST,
+        )
