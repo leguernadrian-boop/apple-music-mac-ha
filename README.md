@@ -5,7 +5,7 @@
 # 🍎 Apple Music for Mac (Modern)
 
 ![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)
-![version](https://img.shields.io/badge/version-2026.1.0-blue.svg)
+![version](https://img.shields.io/badge/version-2026.12.0-blue.svg)
 ![maintained](https://img.shields.io/badge/Maintained%3F-yes-green.svg)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 
@@ -36,10 +36,18 @@ The integration requires a small Node.js server running on your Mac that bridges
 # Create a folder for the server
 mkdir ~/apple-music-bridge && cd ~/apple-music-bridge
 
-# Copy server.js from this repo into that folder, then:
-npm install express
+# Copy server.js and package.json from this repo into that folder, then:
+npm install
 node server.js
 # → "Apple Music bridge listening on :8181"
+```
+
+**Optional but recommended — shared token:** anyone on your local network
+can otherwise control playback. Start the server with a secret token and
+enter the same token in the Home Assistant config flow:
+
+```bash
+APPLE_MUSIC_BRIDGE_TOKEN=choose-a-secret node server.js
 ```
 
 **macOS permission (required):**
@@ -71,8 +79,13 @@ To verify: `osascript -e 'tell application "Music" to get name of current track'
 ```
 
 ```bash
-launchctl load ~/Library/LaunchAgents/com.apple-music-bridge.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.apple-music-bridge.plist
 ```
+
+The Node path above is the Apple Silicon Homebrew path; on Intel Macs it is
+usually `/usr/local/bin/node` (check with `which node`). To use the shared
+token with launchd, add an `EnvironmentVariables` dict with
+`APPLE_MUSIC_BRIDGE_TOKEN` to the plist.
 
 ### 2. Home Assistant integration (via HACS)
 
@@ -113,5 +126,5 @@ launchctl load ~/Library/LaunchAgents/com.apple-music-bridge.plist
 
 ## 🤝 Credits
 
-Developed by [@adrianleguern](https://github.com/leguernadrian-boop).  
+Developed by [@leguernadrian-boop](https://github.com/leguernadrian-boop), with contributions from [@matt-drazba](https://github.com/matt-drazba).  
 Inspired by the need for a modern macOS integration for Home Assistant.

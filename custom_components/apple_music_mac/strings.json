@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Apple Music Mac",
+        "description": "Enter the address of the Mac running the companion server.",
+        "data": {
+          "host": "Mac IP address or hostname",
+          "port": "Port",
+          "token": "Bridge token (optional)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the companion server. Check that server.js is running on the Mac and that the address and port are correct.",
+      "invalid_auth": "The companion server rejected the token."
+    },
+    "abort": {
+      "already_configured": "This Mac is already configured."
+    }
+  }
+}

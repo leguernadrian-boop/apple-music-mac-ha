@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Apple Music Mac",
+        "description": "Entrez l'adresse du Mac qui fait tourner le serveur compagnon.",
+        "data": {
+          "host": "Adresse IP ou nom du Mac",
+          "port": "Port",
+          "token": "Jeton du serveur (optionnel)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre le serveur compagnon. Vérifiez que server.js tourne sur le Mac et que l'adresse et le port sont corrects.",
+      "invalid_auth": "Le serveur compagnon a refusé le jeton."
+    },
+    "abort": {
+      "already_configured": "Ce Mac est déjà configuré."
+    }
+  }
+}
