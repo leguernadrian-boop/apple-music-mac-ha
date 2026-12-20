@@ -1,0 +1,17 @@
+{
+  "name": "apple-music-mac-bridge",
+  "version": "2026.12.0",
+  "description": "Companion server bridging Music.app on macOS to Home Assistant",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
