@@ -9,6 +9,13 @@
           "port": "Port",
           "token": "Jeton du serveur (optionnel)"
         }
+      },
+      "zeroconf_confirm": {
+        "title": "Apple Music détecté",
+        "description": "Apple Music sur **{name}** a été trouvé sur votre réseau. L'ajouter à Home Assistant ?",
+        "data": {
+          "token": "Jeton du serveur"
+        }
       }
     },
     "error": {
@@ -16,7 +23,9 @@
       "invalid_auth": "Le serveur compagnon a refusé le jeton."
     },
     "abort": {
-      "already_configured": "Ce Mac est déjà configuré."
-    }
+      "already_configured": "Ce Mac est déjà configuré.",
+      "not_supported": "Cet appareil n'est pas un pont Apple Music."
+    },
+    "flow_title": "{name}"
   }
 }

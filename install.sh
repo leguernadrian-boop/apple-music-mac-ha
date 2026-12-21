@@ -136,9 +136,8 @@ echo
 say "✅ Done on the Mac. Now in Home Assistant:"
 echo "  1. Add the integration to the Marketplace (HACS), install it, restart Home Assistant:"
 echo "     https://my.home-assistant.io/redirect/hacs_repository/?owner=leguernadrian-boop&repository=apple-music-mac-ha&category=integration"
-echo "  2. Add the integration:"
-echo "     https://my.home-assistant.io/redirect/config_flow_start/?domain=apple_music_mac"
-echo "     Host: $IP    Port: $PORT"
+echo "  2. Home Assistant finds this Mac by itself: Settings → Devices & services →"
+echo "     \"Discovered: Apple Music\" → Add. (Manual setup: host $IP, port $PORT)"
 if [ -n "$TOKEN_SHOWN" ]; then
   echo "     Token: $TOKEN_SHOWN"
   echo "     (shown once; read it again with: security find-generic-password -s $KEYCHAIN_SERVICE -w)"

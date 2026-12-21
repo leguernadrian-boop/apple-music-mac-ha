@@ -9,6 +9,13 @@
           "port": "Port",
           "token": "Bridge token (optional)"
         }
+      },
+      "zeroconf_confirm": {
+        "title": "Apple Music Mac found",
+        "description": "Apple Music on **{name}** was found on your network. Add it to Home Assistant?",
+        "data": {
+          "token": "Bridge token"
+        }
       }
     },
     "error": {
@@ -16,7 +23,9 @@
       "invalid_auth": "The companion server rejected the token."
     },
     "abort": {
-      "already_configured": "This Mac is already configured."
-    }
+      "already_configured": "This Mac is already configured.",
+      "not_supported": "This device is not an Apple Music bridge."
+    },
+    "flow_title": "{name}"
   }
 }

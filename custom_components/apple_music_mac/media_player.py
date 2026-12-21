@@ -19,7 +19,7 @@ from homeassistant.const import STATE_OFF, STATE_PAUSED, STATE_PLAYING
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_TOKEN, DOMAIN
+from .const import CONF_DEVICE_KEY, CONF_TOKEN, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,6 +35,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
                 config_entry.data.get("host"),
                 config_entry.data.get("port", 8181),
                 config_entry.data.get(CONF_TOKEN, ""),
+                config_entry.data.get(CONF_DEVICE_KEY),
             )
         ]
     )
@@ -59,12 +60,13 @@ class AppleMusicModern(MediaPlayerEntity):
         | MediaPlayerEntityFeature.BROWSE_MEDIA
     )
 
-    def __init__(self, host, port, token=""):
+    def __init__(self, host, port, token="", device_key=None):
         self._url = f"http://{host}:{port}"
         self._headers = {"X-Bridge-Token": token} if token else {}
-        self._attr_unique_id = f"apple_music_mac_{host}_{port}"
+        key = device_key or f"{host}:{port}"
+        self._attr_unique_id = "apple_music_mac_" + key.replace(":", "_")
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{host}:{port}")},
+            identifiers={(DOMAIN, key)},
             name="Apple Music Mac",
             manufacturer="Apple",
             model="Music.app (macOS)",

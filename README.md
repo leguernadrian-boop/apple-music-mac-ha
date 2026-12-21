@@ -5,7 +5,7 @@
 # 🍎 Apple Music for Mac (Modern)
 
 ![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)
-![version](https://img.shields.io/badge/version-2026.12.2-blue.svg)
+![version](https://img.shields.io/badge/version-2026.12.3-blue.svg)
 ![maintained](https://img.shields.io/badge/Maintained%3F-yes-green.svg)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 
@@ -23,6 +23,7 @@ A Home Assistant integration that bridges your Mac's Music app to your dashboard
 - 📚 **Playlists** — Browse and play your Music.app playlists from Home Assistant
 - ❤️ **Favorite** — Loved state of the current track is exposed as an attribute
 - 🚀 **Local only** — Direct communication via a lightweight local server, no cloud
+- 🔎 **Auto-discovery** — Home Assistant finds the Mac on its own (Bonjour) and follows IP changes
 
 ---
 
@@ -58,9 +59,15 @@ Home Assistant. Run the same command again any time to update.
 
 Install, then **restart Home Assistant**.
 
-[![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=apple_music_mac)
+Home Assistant then **finds your Mac by itself** (Bonjour): a notification
+*“New devices discovered — Apple Music (your Mac)”* appears under
+**Settings → Devices & services**. Click **Add**, done. No IP address to
+type, and if your Mac's address changes later, Home Assistant follows it.
 
-Enter the IP address the installer printed and port `8181` (and the token if you used `--token`).
+The token is asked only if you installed with `--token`. Prefer manual setup?
+[![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=apple_music_mac)
+with the IP address the installer printed and port `8181`.
+
 
 ### Uninstall
 

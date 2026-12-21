@@ -38,7 +38,7 @@
 //   PUT  /play_playlist body: { "name": "<playlist name>" }
 
 const express = require('express');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -419,10 +419,34 @@ app.put('/play_playlist', async (req, res) => {
 
 app.use((req, res) => res.status(404).json({ error: 'not_found' }));
 
-if (require.main === module) {
-  app.listen(PORT, () =>
-    console.log(`Apple Music bridge listening on :${PORT}` +
-      (TOKEN ? ' (token required)' : '')));
+// Bonjour: announce the bridge so Home Assistant finds it by itself
+// (and follows it if the Mac's IP address changes). Uses macOS's built-in
+// dns-sd; launchd stops it together with the server.
+const SERVICE_TYPE = '_apple-music-bridge._tcp';
+const BRIDGE_ID = crypto.createHash('sha1')
+  .update(`${os.hostname()}:${PORT}`).digest('hex').slice(0, 12);
+
+function advertise() {
+  if (process.platform !== 'darwin' ||
+      process.env.APPLE_MUSIC_BRIDGE_NO_BONJOUR) return;
+  const name = `Apple Music (${os.hostname().replace(/\.local$/, '')})`;
+  const child = spawn('dns-sd', ['-R', name, SERVICE_TYPE, 'local',
+    String(PORT), `id=${BRIDGE_ID}`, `auth=${TOKEN ? 1 : 0}`, 'v=1'],
+  { stdio: 'ignore' });
+  child.on('error', () => {});
+  const stop = () => { try { child.kill(); } catch (e) { /* gone */ } };
+  process.on('exit', stop);
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.on(sig, () => { stop(); process.exit(0); });
+  }
 }
 
-module.exports = { app, tokenMatches, appleScriptString };
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Apple Music bridge listening on :${PORT}` +
+      (TOKEN ? ' (token required)' : ''));
+    advertise();
+  });
+}
+
+module.exports = { app, tokenMatches, appleScriptString, BRIDGE_ID };
