@@ -5,7 +5,7 @@
 # 🍎 Apple Music for Mac (Modern)
 
 ![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)
-![version](https://img.shields.io/badge/version-2026.12.1-blue.svg)
+![version](https://img.shields.io/badge/version-2026.12.2-blue.svg)
 ![maintained](https://img.shields.io/badge/Maintained%3F-yes-green.svg)
 ![platform](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 
@@ -17,7 +17,7 @@ A Home Assistant integration that bridges your Mac's Music app to your dashboard
 
 - 🛠 **Full control** — Play, Pause, Next, Previous, seek, shuffle, repeat, mute
 - 🔊 **Volume** — Precise control of Music.app volume
-- 🖼 **HD artwork** — Album art fetched automatically via iTunes API
+- 🖼 **Exact artwork** — Album art read straight from Music.app (iTunes lookup only as a checked fallback)
 - 🎶 **Live info** — Track, Artist, Album, duration and position in real time
 - 📡 **AirPlay speakers** — See active outputs and switch output from Home Assistant
 - 📚 **Playlists** — Browse and play your Music.app playlists from Home Assistant
@@ -105,6 +105,7 @@ token with launchd, add an `EnvironmentVariables` dict with
 | GET | `/_ping` | Health check — called by HA during setup to verify connection |
 | GET | `/now_playing` | Playback state, track info, volume, duration/position, shuffle/repeat/mute/loved, AirPlay devices |
 | GET | `/playlists` | Names of your Music.app user playlists |
+| GET | `/artwork` | Current track artwork (PNG/JPEG) read from Music.app, 404 if none |
 | PUT | `/play` | Start playback |
 | PUT | `/pause` | Pause playback |
 | PUT | `/next` | Next track |

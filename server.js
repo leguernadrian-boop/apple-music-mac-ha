@@ -25,6 +25,8 @@
 //                           duration, position, shuffle, repeat, muted,
 //                           loved, speakers, airplay_devices }
 //   GET  /playlists     → { playlists: ["Name", ...] }
+//   GET  /artwork       → image bytes (PNG/JPEG) of the current track's
+//                         artwork, read from Music.app itself; 404 if none
 //   PUT  /play | /pause | /next | /previous  (no body)
 //   PUT  /volume        body: { "level": <number 0–100> }
 //   PUT  /seek          body: { "position": <seconds> }
@@ -38,6 +40,9 @@
 const express = require('express');
 const { execFile } = require('child_process');
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const app = express();
 const PORT = parseInt(process.env.APPLE_MUSIC_BRIDGE_PORT, 10) || 8181;
@@ -237,6 +242,60 @@ app.get('/now_playing', async (req, res) => {
     speakers: airplayDevices.filter(d => d.active).map(d => d.name),
     airplay_devices: airplayDevices,
   });
+});
+
+// Exact artwork of the current track, straight from Music.app (works for
+// library and streamed tracks). Written to a private temp file by
+// AppleScript, then sent as-is. Requests are serialised so two calls never
+// write the same file at once.
+const ARTWORK_FILE = path.join(os.tmpdir(),
+  `apple-music-bridge-artwork-${process.pid}`);
+let artworkQueue = Promise.resolve();
+
+const ARTWORK_SCRIPT = `
+tell application "Music"
+    if it is not running then return "none"
+    try
+        set d to raw data of artwork 1 of current track
+    on error
+        return "none"
+    end try
+end tell
+set fh to open for access (POSIX file ${appleScriptString(ARTWORK_FILE)}) with write permission
+try
+    set eof fh to 0
+    write d to fh
+    close access fh
+on error errMsg
+    try
+        close access fh
+    end try
+    error errMsg
+end try
+return "ok"
+`;
+
+function imageType(buf) {
+  if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50) return 'image/png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
+  return 'application/octet-stream';
+}
+
+app.get('/artwork', (req, res) => {
+  artworkQueue = artworkQueue.then(async () => {
+    try {
+      const out = (await runAppleScript(ARTWORK_SCRIPT)).trim();
+      if (out !== 'ok') {
+        return res.status(404).json({ error: 'no_artwork' });
+      }
+      const buf = await fs.promises.readFile(ARTWORK_FILE);
+      if (!buf.length) return res.status(404).json({ error: 'no_artwork' });
+      res.set('Cache-Control', 'no-store');
+      res.type(imageType(buf)).send(buf);
+    } catch (err) {
+      res.status(502).json({ error: 'music_app_unreachable' });
+    }
+  }).catch(() => {});
 });
 
 app.get('/playlists', async (req, res) => {

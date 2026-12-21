@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
-import urllib.parse
+import re
+import unicodedata
 
 import requests
 from homeassistant.components.media_player import (
@@ -180,7 +182,7 @@ class AppleMusicModern(MediaPlayerEntity):
         artwork_key = (new_artist, new_title, new_album)
         if artwork_key != self._artwork_key:
             self._artwork_key = artwork_key
-            self._fetch_artwork(new_artist, new_title, new_album)
+            self._set_artwork_url(new_artist, new_title, new_album)
 
         self._title = new_title
         self._artist = new_artist
@@ -212,26 +214,98 @@ class AppleMusicModern(MediaPlayerEntity):
         else:
             self._state = STATE_OFF
 
-    def _fetch_artwork(self, artist, title, album):
-        """Look up HD artwork on the iTunes Search API."""
-        self._image_url = None
-        if not artist or not title:
+    def _set_artwork_url(self, artist, title, album):
+        """Point the image at the bridge's /artwork for this track.
+
+        The query string only changes with the track, so Home Assistant's
+        image cache refreshes exactly when the song changes.
+        """
+        if not title:
+            self._image_url = None
             return
+        key = "\x1f".join(part or "" for part in (artist, title, album))
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+        self._image_url = f"{self._url}/artwork?track={digest}"
+
+    async def async_get_media_image(self):
+        """Fetch the artwork ourselves so the bridge token is sent."""
+        if self._image_url is None:
+            return None, None
+        return await self.hass.async_add_executor_job(self._get_artwork)
+
+    def _get_artwork(self):
+        """Exact artwork from Music.app, else a checked iTunes lookup."""
         try:
-            term = urllib.parse.quote(
-                " ".join(part for part in (artist, album, title) if part)
-            )
             response = requests.get(
-                f"https://itunes.apple.com/search?term={term}&limit=1&media=music",
-                timeout=TIMEOUT,
+                self._image_url, headers=self._headers, timeout=TIMEOUT
+            )
+            if response.status_code == 200 and response.content:
+                return (
+                    response.content,
+                    response.headers.get("Content-Type", "image/png"),
+                )
+        except requests.RequestException as err:
+            _LOGGER.debug("Bridge artwork failed: %s", err)
+
+        url = self._itunes_artwork_url(self._artist, self._title)
+        if not url:
+            return None, None
+        try:
+            response = requests.get(url, timeout=TIMEOUT)
+            if response.status_code == 200 and response.content:
+                return (
+                    response.content,
+                    response.headers.get("Content-Type", "image/jpeg"),
+                )
+        except requests.RequestException as err:
+            _LOGGER.debug("iTunes artwork download failed: %s", err)
+        return None, None
+
+    @staticmethod
+    def _normalize(text):
+        text = unicodedata.normalize("NFKD", text or "")
+        text = "".join(c for c in text if not unicodedata.combining(c))
+        return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+    def _itunes_artwork_url(self, artist, title):
+        """Fallback: search iTunes and keep only a result that matches."""
+        if not artist or not title:
+            return None
+        params = {
+            "term": f"{artist} {title}",
+            "media": "music",
+            "entity": "song",
+            "limit": 25,
+        }
+        country = getattr(getattr(self.hass, "config", None), "country", None)
+        if country:
+            params["country"] = country
+        try:
+            response = requests.get(
+                "https://itunes.apple.com/search", params=params, timeout=TIMEOUT
             )
             results = response.json().get("results") or []
-            if results and results[0].get("artworkUrl100"):
-                self._image_url = results[0]["artworkUrl100"].replace(
-                    "100x100", "600x600"
-                )
         except (requests.RequestException, ValueError) as err:
             _LOGGER.debug("Artwork lookup failed: %s", err)
+            return None
+
+        want_title = self._normalize(title)
+        want_artist = self._normalize(artist)
+        best = None
+        for item in results:
+            if not item.get("artworkUrl100"):
+                continue
+            got_title = self._normalize(item.get("trackName"))
+            got_artist = self._normalize(item.get("artistName"))
+            artist_ok = bool(got_artist) and (
+                got_artist in want_artist or want_artist in got_artist
+            )
+            if got_title == want_title and artist_ok:
+                best = item
+                break
+        if best is None:
+            return None
+        return best["artworkUrl100"].replace("100x100", "600x600")
 
     def _command(self, path, payload=None):
         try:
