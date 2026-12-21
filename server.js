@@ -429,7 +429,7 @@ const BRIDGE_ID = crypto.createHash('sha1')
 function advertise() {
   if (process.platform !== 'darwin' ||
       process.env.APPLE_MUSIC_BRIDGE_NO_BONJOUR) return;
-  const name = `Apple Music (${os.hostname().replace(/\.local$/, '')})`;
+  const name = `Apple Music (${os.hostname().split('.')[0]})`;
   const child = spawn('dns-sd', ['-R', name, SERVICE_TYPE, 'local',
     String(PORT), `id=${BRIDGE_ID}`, `auth=${TOKEN ? 1 : 0}`, 'v=1'],
   { stdio: 'ignore' });
