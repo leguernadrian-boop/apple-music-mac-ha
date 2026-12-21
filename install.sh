@@ -89,6 +89,11 @@ fi
 # 4. Background service (starts at login, restarts if it stops)
 mkdir -p "$LOG_DIR" "$(dirname "$PLIST")"
 launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
+# bootout returns before the old job is gone: wait, or bootstrap fails (error 5)
+for _ in $(seq 1 20); do
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -110,7 +115,11 @@ cat > "$PLIST" <<EOF
 </plist>
 EOF
 plutil -lint -s "$PLIST"
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+if ! launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; then
+  sleep 2
+  launchctl bootstrap "gui/$(id -u)" "$PLIST" \
+    || fail "Could not start the background service (launchctl bootstrap)."
+fi
 
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   curl -s -m 2 "http://127.0.0.1:$PORT/_ping" >/dev/null 2>&1 && break
