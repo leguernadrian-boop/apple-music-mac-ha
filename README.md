@@ -28,7 +28,50 @@ A Home Assistant integration that bridges your Mac's Music app to your dashboard
 
 ## 🛠 Installation
 
-### 1. Mac companion server
+Two steps, about 3 minutes.
+
+### 1. On the Mac — one command
+
+Open **Terminal** and paste:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/leguernadrian-boop/apple-music-mac-ha/main/install.sh | bash
+```
+
+It checks Node.js (installs it with Homebrew if needed), installs the server
+in `~/apple-music-bridge`, starts it as a background service that comes back
+after every reboot, and prints your Mac's IP address. If macOS asks whether
+**node** may control **Music**, click **OK**.
+
+Want a shared token so only Home Assistant can control playback? Add `--token`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/leguernadrian-boop/apple-music-mac-ha/main/install.sh | bash -s -- --token
+```
+
+The token is kept in the macOS Keychain, never in a file, and shown once for
+Home Assistant. Run the same command again any time to update.
+
+### 2. In Home Assistant — two clicks
+
+[![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=leguernadrian-boop&repository=apple-music-mac-ha&category=integration)
+
+Install, then **restart Home Assistant**.
+
+[![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=apple_music_mac)
+
+Enter the IP address the installer printed and port `8181` (and the token if you used `--token`).
+
+### Uninstall
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/leguernadrian-boop/apple-music-mac-ha/main/uninstall.sh | bash
+```
+
+The server folder goes to the Trash. Then remove the integration in Home Assistant.
+
+<details>
+<summary>Manual installation (advanced)</summary>
 
 The integration requires a small Node.js server running on your Mac that bridges Music.app over HTTP.
 
@@ -89,12 +132,16 @@ usually `/usr/local/bin/node` (check with `which node`). To use the shared
 token with launchd, add an `EnvironmentVariables` dict with
 `APPLE_MUSIC_BRIDGE_TOKEN` to the plist.
 
-### 2. Home Assistant integration (via HACS)
+#### Home Assistant integration (via HACS)
 
 1. HACS → **Custom Repositories** → add `leguernadrian-boop/apple-music-mac-ha` → category: **Integration**
 2. Install and **restart Home Assistant**
 3. **Settings → Devices & Services → Add Integration** → search **Apple Music**
 4. Enter your Mac's IP address and port `8181`
+
+---
+
+</details>
 
 ---
 
